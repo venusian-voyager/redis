@@ -135,7 +135,8 @@ final class RedisSocket
      */
     public function settle(Closure $done, float $timeout): bool
     {
-        $deadline = hrtime(true) + (int) ($timeout * 1e9);
+        $now = hrtime(true);
+        $deadline = $now + (is_int($now) ? (int) ($timeout * 1e9) : floor($timeout * 1e9));
 
         while (! $done() && ! $this->closed) {
             $left = $deadline - hrtime(true);
@@ -149,7 +150,9 @@ final class RedisSocket
             $write = $this->wantsWrite() ? [$this->stream] : null;
             $except = null;
 
-            if (@stream_select($read, $write, $except, intdiv($left, 1_000_000_000), intdiv($left % 1_000_000_000, 1_000)) > 0) {
+            $seconds = (int) ($left / 1_000_000_000);
+
+            if (@stream_select($read, $write, $except, $seconds, (int) (($left - $seconds * 1_000_000_000) / 1_000)) > 0) {
                 $this->read();
             }
         }
